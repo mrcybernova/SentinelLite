@@ -1,0 +1,56 @@
+[
+  {
+    "id": "brute-force-ip",
+    "name": "Brute Force Login Attempt",
+    "description": "5 or more failed logins from the same source IP within 60 seconds",
+    "severity": "high",
+    "enabled": true,
+    "type": "threshold",
+    "match": {
+      "eventType": "login_failed"
+    },
+    "groupBy": "srcIp",
+    "threshold": 5,
+    "windowSeconds": 60,
+    "cooldownSeconds": 120
+  },
+  {
+    "id": "privilege-escalation",
+    "name": "Privilege Escalation Detected",
+    "description": "User escalated privileges or modified admin role assignments",
+    "severity": "critical",
+    "enabled": true,
+    "type": "match",
+    "match": {
+      "eventType": "privilege_escalation"
+    },
+    "cooldownSeconds": 60
+  },
+  {
+    "id": "sqli-probe",
+    "name": "Potential SQL Injection Probe",
+    "description": "Request message contains common SQL injection syntax",
+    "severity": "high",
+    "enabled": true,
+    "type": "match",
+    "match": {
+      "messageContains": "UNION SELECT"
+    },
+    "cooldownSeconds": 60
+  },
+  {
+    "id": "api-403-burst",
+    "name": "Repeated Forbidden Access (403 Burst)",
+    "description": "4 or more access_denied events from the same IP in 120 seconds",
+    "severity": "medium",
+    "enabled": true,
+    "type": "threshold",
+    "match": {
+      "eventType": "access_denied"
+    },
+    "groupBy": "srcIp",
+    "threshold": 4,
+    "windowSeconds": 120,
+    "cooldownSeconds": 180
+  }
+]
