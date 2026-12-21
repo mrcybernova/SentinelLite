@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SentinelLite — Lightweight SIEM</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: #090d16; color: #e5e7eb; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .sub { color: #9ca3af; font-size: 0.9rem; margin-top: 4px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 16px; }
+    .stat .label { color: #9ca3af; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .val { font-size: 1.7rem; font-weight: 700; margin-top: 6px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    .panel { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 18px; overflow-x: auto; }
+    .panel h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    input, select, button {
+      background: #0b0f17; color: #f3f4f6; border: 1px solid #374151;
+      border-radius: 6px; padding: 7px 10px; font-size: 0.88rem;
+    }
+    button { cursor: pointer; background: #1d4ed8; border-color: #1d4ed8; }
+    button.sec { background: #1f2937; border-color: #374151; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #1f2937; vertical-align: top; }
+    th { color: #9ca3af; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .sev-critical { background: #7f1d1d; color: #fecaca; }
+    .sev-high { background: #7c2d12; color: #fed7aa; }
+    .sev-medium { background: #713f12; color: #fef08a; }
+    .sev-low { background: #1e3a8a; color: #bfdbfe; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SentinelLite SIEM</h1>
+      <div class="sub">Log ingestion, detection-as-code &amp; alert triage (XSS-safe DOM rendering)</div>
+    </div>
+    <button type="button" id="refreshBtn">Refresh</button>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Total Events</div><div class="val" id="statEvents">0</div></div>
+    <div class="stat"><div class="label">Open Alerts</div><div class="val" id="statOpenAlerts">0</div></div>
+    <div class="stat"><div class="label">Critical Open</div><div class="val" id="statCritical">0</div></div>
+    <div class="stat"><div class="label">High Open</div><div class="val" id="statHigh">0</div></div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Alert Triage Queue</h2>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Severity</th><th>Rule</th><th>Summary</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody id="alertsBody"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Event Explorer</h2>
+      <div class="controls">
+        <input id="searchInput" type="text" placeholder="Search message, IP, actor..." />
+        <select id="sevFilter">
+          <option value="">All severities</option>
+          <option value="critical">critical</option>
+          <option value="high">high</option>
+          <option value="medium">medium</option>
+          <option value="low">low</option>
+        </select>
+        <button type="button" id="filterBtn">Apply</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Severity</th><th>Source</th><th>Type</th><th>Src IP</th><th>Actor</th><th>Message</th></tr>
+        </thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    function makeBadge(sev) {
+      const span = document.createElement("span");
+      span.className = "badge sev-" + sev;
+      span.textContent = sev;
+      return span;
+    }
+
+    function fmtTime(ts) {
+      return new Date(ts).toLocaleTimeString();
+    }
+
+    async function updateAlertStatus(id, status) {
+      await fetch("/api/alerts/" + encodeURIComponent(id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      await loadAll();
+    }
+
+    async function loadStats() {
+      const s = await (await fetch("/api/stats")).json();
+      document.getElementById("statEvents").textContent = String(s.totalEvents);
+      document.getElementById("statOpenAlerts").textContent = String(s.openAlerts);
+      document.getElementById("statCritical").textContent = String(s.criticalOpen);
+      document.getElementById("statHigh").textContent = String(s.highOpen);
+    }
+
+    async function loadAlerts() {
+      const alerts = await (await fetch("/api/alerts?limit=30")).json();
+      const body = document.getElementById("alertsBody");
+      body.replaceChildren();
+      for (const a of alerts) {
+        const tr = document.createElement("tr");
+        const cells = [
+          fmtTime(a.createdAt),
+          makeBadge(a.severity),
+          a.ruleName,
+          a.summary,
+          a.status,
+        ];
+        for (const c of cells) {
+          const td = document.createElement("td");
+          if (typeof c === "string") td.textContent = c;
+          else td.appendChild(c);
+          tr.appendChild(td);
+        }
+        const actionTd = document.createElement("td");
+        if (a.status === "open") {
+          const ackBtn = document.createElement("button");
+          ackBtn.className = "sec";
+          ackBtn.textContent = "Ack";
+          ackBtn.onclick = () => updateAlertStatus(a.id, "acknowledged");
+          const resBtn = document.createElement("button");
+          resBtn.textContent = "Resolve";
+          resBtn.style.marginLeft = "6px";
+          resBtn.onclick = () => updateAlertStatus(a.id, "resolved");
+          actionTd.append(ackBtn, resBtn);
+        } else {
+          actionTd.textContent = "—";
+        }
+        tr.appendChild(actionTd);
+        body.appendChild(tr);
+      }
+    }
+
+    async function loadEvents() {
+      const q = document.getElementById("searchInput").value.trim();
+      const sev = document.getElementById("sevFilter").value;
+      const params = new URLSearchParams({ limit: "50" });
+      if (q) params.set("q", q);
+      if (sev) params.set("severity", sev);
+      const events = await (await fetch("/api/events?" + params.toString())).json();
+      const body = document.getElementById("eventsBody");
+      body.replaceChildren();
+      for (const e of events) {
+        const tr = document.createElement("tr");
+        const cols = [fmtTime(e.ts), makeBadge(e.severity), e.source, e.eventType, e.srcIp, e.actor, e.message];
+        for (const c of cols) {
+          const td = document.createElement("td");
+          if (typeof c === "string") td.textContent = c;
+          else td.appendChild(c);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+    }
+
+    async function loadAll() {
+      await Promise.all([loadStats(), loadAlerts(), loadEvents()]);
+    }
+
+    document.getElementById("refreshBtn").onclick = loadAll;
+    document.getElementById("filterBtn").onclick = loadEvents;
+    loadAll();
+  </script>
+</body>
+</html>
