@@ -1,0 +1,23 @@
+{
+  "name": "sentinel-lite-siem",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight full-stack SIEM, log ingestion API, detection engine & SOC triage dashboard",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "seed": "tsx src/seed.ts",
+    "test": "node --test test/siem.test.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "fastify": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
